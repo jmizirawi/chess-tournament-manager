@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Tournament Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>♟ Chess Tournament Manager</h1>
+    <p class="subtitle">Swiss-system pairing for casual tournaments</p>
+  </header>
+
+  <nav id="tabs" class="tabs" hidden>
+    <button class="tab" data-screen="setup">Setup</button>
+    <button class="tab" data-screen="rounds">Rounds</button>
+    <button class="tab" data-screen="standings">Standings</button>
+  </nav>
+
+  <main>
+    <!-- ============ SETUP SCREEN ============ -->
+    <section id="screen-setup" class="screen">
+      <h2>Tournament Setup</h2>
+
+      <div class="card">
+        <h3>Participants</h3>
+        <form id="add-player-form" class="add-player">
+          <input type="text" id="player-name" placeholder="Player name" autocomplete="off" />
+          <select id="player-level" title="Skill level (used only for round-1 seeding)">
+            <option value="beginner">Beginner</option>
+            <option value="intermediate" selected>Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
+          <button type="submit">Add</button>
+        </form>
+        <ul id="player-list" class="player-list"></ul>
+        <p id="player-empty" class="hint">No players yet. Add at least 2 to start.</p>
+      </div>
+
+      <div class="card">
+        <h3>Format</h3>
+        <label class="field">
+          Number of rounds
+          <input type="number" id="num-rounds" min="1" max="20" value="5" />
+        </label>
+
+        <fieldset class="field pairing-mode">
+          <legend>Round-1 pairing</legend>
+          <label><input type="radio" name="pairing-mode" value="random" checked /> Random</label>
+          <label><input type="radio" name="pairing-mode" value="seeded" /> Seeded by skill</label>
+          <p class="hint">Seeding spreads strong players apart in round 1 only. Levels do not affect scoring or later rounds.</p>
+        </fieldset>
+      </div>
+
+      <div class="actions">
+        <button id="start-btn" class="primary">Start Tournament</button>
+        <button id="reset-scores-btn" class="warn" hidden>Reset Scores</button>
+        <button id="new-tournament-btn" class="danger" hidden>New Tournament</button>
+      </div>
+      <p id="setup-error" class="error" hidden></p>
+    </section>
+
+    <!-- ============ ROUNDS SCREEN ============ -->
+    <section id="screen-rounds" class="screen" hidden>
+      <h2>Rounds</h2>
+      <div id="round-tabs" class="round-tabs"></div>
+      <div id="round-content"></div>
+    </section>
+
+    <!-- ============ STANDINGS SCREEN ============ -->
+    <section id="screen-standings" class="screen" hidden>
+      <h2>Standings</h2>
+      <table id="standings-table" class="standings">
+        <thead>
+          <tr><th>#</th><th>Player</th><th>Level</th><th>W</th><th>D</th><th>L</th><th>Points</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
