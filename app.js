@@ -194,14 +194,36 @@
     }
   }
 
-  /* (Re)generate pairings for a round that has no pairings yet. */
+  /* A round is complete once every board has a result (byes are auto-set). */
+  function isRoundComplete(roundIndex) {
+    const round = state.rounds[roundIndex];
+    if (!round || round.pairings.length === 0) return false;
+    return round.pairings.every((m) => m.result !== null);
+  }
+
+  /* Clear pairings for every round after `roundIndex`. Used when an earlier
+   * result is edited, since downstream pairings were based on stale scores. */
+  function invalidateRoundsAfter(roundIndex) {
+    let changed = false;
+    for (let r = roundIndex + 1; r < state.rounds.length; r++) {
+      if (state.rounds[r].pairings.length > 0) {
+        state.rounds[r].pairings = [];
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /* Generate pairings for a round that has none yet. Future rounds stay empty
+   * until the prior round's results are all in — that's what makes it Swiss. */
   function ensureRoundPaired(roundIndex) {
     const round = state.rounds[roundIndex];
-    if (round && round.pairings.length === 0 && state.players.length > 1) {
-      const generated = generatePairings(roundIndex);
-      round.pairings = generated.pairings;
-      save();
-    }
+    if (!round || round.pairings.length > 0) return;
+    if (state.players.length < 2) return;
+    if (roundIndex > 0 && !isRoundComplete(roundIndex - 1)) return;
+    const generated = generatePairings(roundIndex);
+    round.pairings = generated.pairings;
+    save();
   }
 
   /* ---------- Rendering ---------- */
@@ -285,7 +307,15 @@
     ensureRoundPaired(state.activeRound);
 
     if (round.pairings.length === 0) {
-      contentEl.innerHTML = `<p class="round-status">Need at least 2 players to pair this round.</p>`;
+      let msg;
+      if (state.players.length < 2) {
+        msg = "Need at least 2 players to pair this round.";
+      } else if (state.activeRound > 0 && !isRoundComplete(state.activeRound - 1)) {
+        msg = `Enter all results for Round ${state.activeRound} before pairing Round ${state.activeRound + 1}.`;
+      } else {
+        msg = "Unable to pair this round.";
+      }
+      contentEl.innerHTML = `<p class="round-status">${escapeHtml(msg)}</p>`;
       return;
     }
 
@@ -337,6 +367,13 @@
     el.querySelectorAll(".result-controls button").forEach((btn) => {
       btn.addEventListener("click", () => {
         const choice = btn.dataset.r;
+        const downstreamPaired = state.rounds
+          .slice(state.activeRound + 1)
+          .some((r) => r.pairings.length > 0);
+        if (downstreamPaired) {
+          if (!confirm("Pairings for later rounds were generated from these results and will be discarded. Continue?")) return;
+          invalidateRoundsAfter(state.activeRound);
+        }
         m.result = m.result === choice ? null : choice; // toggle off if re-clicked
         save();
         renderRounds();
