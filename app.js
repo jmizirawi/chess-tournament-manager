@@ -74,11 +74,16 @@
     return [a, b].sort().join("|");
   }
 
+  /* Players still in the tournament (not withdrawn). */
+  function activePlayers() {
+    return state.players.filter((p) => !p.dropped);
+  }
+
   /* ---------- Scoring (derived) ---------- */
   function computeStandings() {
     const stats = {};
     for (const p of state.players) {
-      stats[p.id] = { id: p.id, name: p.name, level: p.level, w: 0, d: 0, l: 0, pts: 0 };
+      stats[p.id] = { id: p.id, name: p.name, level: p.level, dropped: !!p.dropped, w: 0, d: 0, l: 0, pts: 0 };
     }
     for (const round of state.rounds) {
       for (const m of round.pairings) {
@@ -116,7 +121,7 @@
       // Sort by current score (desc); shuffle within equal scores for fairness.
       const scores = scoreMap();
       const buckets = {};
-      for (const p of state.players) {
+      for (const p of activePlayers()) {
         const key = scores[p.id] ?? 0;
         (buckets[key] = buckets[key] || []).push(p);
       }
@@ -148,9 +153,10 @@
 
   /* Round-1 ordering depending on pairing mode. */
   function seedOrder() {
+    const players = activePlayers();
     if (state.setup.pairingMode === "seeded") {
       const buckets = {};
-      for (const p of state.players) {
+      for (const p of players) {
         const seed = LEVEL_SEED[p.level] || 0;
         (buckets[seed] = buckets[seed] || []).push(p);
       }
@@ -159,7 +165,7 @@
         .sort((a, b) => b - a)
         .flatMap((k) => shuffle(buckets[k]));
     }
-    return shuffle(state.players);
+    return shuffle(players);
   }
 
   /* For seeded/score order we still split top half vs bottom half for round 1.
@@ -183,7 +189,7 @@
 
   function buildAllRounds() {
     state.rounds = [];
-    const first = state.players.length
+    const first = activePlayers().length
       ? { number: 1, pairings: topBottomSplit(seedOrder(), new Set()) }
       : { number: 1, pairings: [] };
     state.rounds.push(first);
@@ -219,7 +225,7 @@
   function ensureRoundPaired(roundIndex) {
     const round = state.rounds[roundIndex];
     if (!round || round.pairings.length > 0) return;
-    if (state.players.length < 2) return;
+    if (activePlayers().length < 2) return;
     if (roundIndex > 0 && !isRoundComplete(roundIndex - 1)) return;
     const generated = generatePairings(roundIndex);
     round.pairings = generated.pairings;
@@ -308,8 +314,8 @@
 
     if (round.pairings.length === 0) {
       let msg;
-      if (state.players.length < 2) {
-        msg = "Need at least 2 players to pair this round.";
+      if (activePlayers().length < 2) {
+        msg = "Need at least 2 active players to pair this round.";
       } else if (state.activeRound > 0 && !isRoundComplete(state.activeRound - 1)) {
         msg = `Enter all results for Round ${state.activeRound} before pairing Round ${state.activeRound + 1}.`;
       } else {
@@ -386,14 +392,23 @@
   function renderStandings() {
     const tbody = $("#standings-table tbody");
     tbody.innerHTML = "";
+    const started = state.setup.started;
     computeStandings().forEach((s, i) => {
       const tr = document.createElement("tr");
+      if (s.dropped) tr.classList.add("dropped");
+      const nameCell =
+        `<span class="player-name">${escapeHtml(s.name)}</span>` +
+        (s.dropped ? ` <span class="dropped-badge">DROPPED</span>` : "");
+      const actionCell = started
+        ? `<button class="drop-btn" data-id="${s.id}">${s.dropped ? "Rejoin" : "Drop"}</button>`
+        : "";
       tr.innerHTML =
         `<td>${i + 1}</td>` +
-        `<td>${escapeHtml(s.name)}</td>` +
+        `<td>${nameCell}</td>` +
         `<td><span class="level-badge level-${s.level}">${LEVEL_LABEL[s.level]}</span></td>` +
         `<td>${s.w}</td><td>${s.d}</td><td>${s.l}</td>` +
-        `<td class="points">${s.pts}</td>`;
+        `<td class="points">${s.pts}</td>` +
+        `<td>${actionCell}</td>`;
       tbody.appendChild(tr);
     });
   }
@@ -424,6 +439,19 @@
     state.players = state.players.filter((p) => p.id !== btn.dataset.id);
     save();
     renderSetup();
+  });
+
+  $("#standings-table tbody").addEventListener("click", (e) => {
+    const btn = e.target.closest(".drop-btn");
+    if (!btn) return;
+    const player = state.players.find((p) => p.id === btn.dataset.id);
+    if (!player) return;
+    const dropping = !player.dropped;
+    if (dropping && !confirm(`Drop ${player.name} from the tournament? They keep their current points but won't be paired in future rounds.`)) return;
+    player.dropped = dropping;
+    save();
+    renderStandings();
+    renderRounds();
   });
 
   $("#num-rounds").addEventListener("change", (e) => {
